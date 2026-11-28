@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A3C42"/>
+      <stop offset="1" stop-color="#101114"/>
+    </linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="29">
+      <stop offset="0" stop-color="#FFE9C4" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#E0A56C" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#A9ADB4"/>
+    </linearGradient>
+    <clipPath id="body"><rect x="3" y="3" width="26" height="26" rx="5.9"/></clipPath>
+  </defs>
+  <rect x="3" y="4" width="26" height="26" rx="5.9" opacity=".28"/>
+  <g clip-path="url(#body)">
+    <rect x="3" y="3" width="26" height="26" fill="url(#plate)"/>
+    <path d="M7 14H25L29 29H3z" fill="url(#beam)"/>
+  </g>
+  <rect x="14" y="9" width="4" height="3" fill="#B9BCC2"/>
+  <rect x="6" y="11" width="20" height="3" rx="1.5" fill="url(#metal)"/>
+  <rect x="7" y="13" width="18" height="1" fill="#FFF6E0"/>
+</svg>

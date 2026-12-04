@@ -26,14 +26,20 @@ final class IScreenBarControlApp: NSObject, NSApplicationDelegate {
         lightStore.start()
     }
 
-    /// Provides standard `⌘Q` (Quit) and `⌘W` (Close) key equivalents while the popover or About panel
-    /// is key, without displaying an application menu bar (`LSUIElement`).
+    /// Provides standard `⌘,` (Settings), `⌘W` (Close) and `⌘Q` (Quit) key equivalents while the
+    /// popover, settings window or About panel is key, without displaying an application menu bar (`LSUIElement`).
     private func installMinimalKeyMenu() {
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
 
         let appMenu = NSMenu()
+        let settingsItem = appMenu.addItem(
+            withTitle: "Settings…",
+            action: #selector(showSettings(_:)),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
         appMenu.addItem(
             withTitle: "Close",
             action: #selector(NSWindow.performClose(_:)),
@@ -46,6 +52,10 @@ final class IScreenBarControlApp: NSObject, NSApplicationDelegate {
         )
         appMenuItem.submenu = appMenu
         NSApp.mainMenu = mainMenu
+    }
+
+    @objc private func showSettings(_ sender: Any?) {
+        statusBarController?.showSettings()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

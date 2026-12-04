@@ -7,6 +7,8 @@ import XCTest
 private final class SpyPreferences: PreferencesManaging {
     var sleepSyncEnabled: Bool = true
     var cameraSyncEnabled: Bool = true
+    var presenceAwayTimeout: PresenceAwayTimeout = .default
+    var presenceSensitivity: PresenceSensitivity = .default
     var onSuppressionWrite: ((SuppressionRecord?) -> Void)?
     private var storage: SuppressionRecord?
 
@@ -361,7 +363,7 @@ final class LightStoreTests: XCTestCase {
         sleep.emit(.screensDidWake)
         try? await Task.sleep(for: .milliseconds(30))
         let wakeCmds = await hid.recordedCommands().filter { $0 != .queryStatus }
-        XCTAssertEqual(wakeCmds, [.setPresence(true), .setPower(true)])
+        XCTAssertEqual(wakeCmds, [.setPresence(true, tuning: PresenceTuning()), .setPower(true)])
         let awakePolling = await hid.pollingInterval
         XCTAssertEqual(awakePolling, .seconds(4))
         XCTAssertNil(prefs.suppressionRecord)
@@ -436,7 +438,7 @@ final class LightStoreTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(30))
 
         let cmds = await hid.recordedCommands().filter { $0 != .queryStatus }
-        XCTAssertEqual(cmds, [.setPresence(true), .setPower(true)])
+        XCTAssertEqual(cmds, [.setPresence(true, tuning: PresenceTuning()), .setPower(true)])
         XCTAssertNil(prefs.suppressionRecord)
         await store.stop()
     }
@@ -484,7 +486,7 @@ final class LightStoreTests: XCTestCase {
         await hid.clearSentCommands()
         await store.prepareForTermination()
         var cmds = await hid.recordedCommands()
-        XCTAssertTrue(cmds.contains(.setPresence(true)))
+        XCTAssertTrue(cmds.contains(.setPresence(true, tuning: PresenceTuning())))
         XCTAssertEqual(prefs.suppressionRecord, SuppressionRecord(radarWasOn: true, lampWasOn: true))
 
         // Restore acknowledged: record cleared.
@@ -492,7 +494,7 @@ final class LightStoreTests: XCTestCase {
         await hid.clearSentCommands()
         await store.prepareForTermination()
         cmds = await hid.recordedCommands()
-        XCTAssertTrue(cmds.contains(.setPresence(true)))
+        XCTAssertTrue(cmds.contains(.setPresence(true, tuning: PresenceTuning())))
         XCTAssertNil(prefs.suppressionRecord)
         await store.stop()
     }
@@ -504,7 +506,7 @@ final class LightStoreTests: XCTestCase {
 
         await store.prepareForTermination()
         let cmds = await hid.recordedCommands()
-        XCTAssertFalse(cmds.contains(.setPresence(true)))
+        XCTAssertFalse(cmds.contains(.setPresence(true, tuning: PresenceTuning())))
         XCTAssertNotNil(prefs.suppressionRecord)
         await store.stop()
     }
@@ -521,8 +523,84 @@ final class LightStoreTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(30))
 
         let cmds = await hid.recordedCommands().filter { $0 != .queryStatus }
-        XCTAssertEqual(cmds, [.setPresence(true)])
+        XCTAssertEqual(cmds, [.setPresence(true, tuning: PresenceTuning())])
         XCTAssertNil(prefs.suppressionRecord)
+        await store.stop()
+    }
+
+    // MARK: - Presence Away Timeout & Sensitivity
+
+    private func makeConnectedStore(
+        hid: MockHIDClient,
+        prefs: SpyPreferences,
+        presenceOn: Bool
+    ) async -> LightStore {
+        let store = LightStore(
+            hidClient: hid,
+            preferences: prefs,
+            displaySleepMonitor: MockDisplaySleepMonitor(),
+            cameraMonitor: MockCameraMonitor(),
+            officialAppMonitor: MockOfficialAppMonitor()
+        )
+        store.start()
+        try? await Task.sleep(for: .milliseconds(20))
+        await hid.simulateConnect(with: LightState(
+            isPowerOn: true,
+            isAutoDimming: false,
+            isPresenceEnabled: presenceOn,
+            isVideoMode: false,
+            brightness: 50,
+            colorTemperature: 4000
+        ))
+        try? await Task.sleep(for: .milliseconds(30))
+        await hid.clearSentCommands()
+        return store
+    }
+
+    func testPresenceTuningChangeIsPersistedAndResentWhilePresenceIsOn() async {
+        let hid = MockHIDClient()
+        let prefs = SpyPreferences()
+        let store = await makeConnectedStore(hid: hid, prefs: prefs, presenceOn: true)
+
+        store.presenceAwayTimeout = .tenMinutes
+        store.presenceSensitivity = .low
+        try? await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertEqual(prefs.presenceAwayTimeout, .tenMinutes)
+        XCTAssertEqual(prefs.presenceSensitivity, .low)
+        XCTAssertTrue(store.isPresenceEnabled)
+        let cmds = await hid.recordedCommands().filter { $0 != .queryStatus }
+        XCTAssertEqual(cmds, [
+            .setPresence(true, tuning: PresenceTuning(awayTimeout: .tenMinutes, sensitivity: .high)),
+            .setPresence(true, tuning: PresenceTuning(awayTimeout: .tenMinutes, sensitivity: .low))
+        ])
+        await store.stop()
+    }
+
+    func testPresenceTuningChangeWhilePresenceIsOffOnlyPersistsAndTravelsWithNextEnable() async {
+        let hid = MockHIDClient()
+        let prefs = SpyPreferences()
+        let store = await makeConnectedStore(hid: hid, prefs: prefs, presenceOn: false)
+
+        store.presenceAwayTimeout = .fiveMinutes
+        try? await Task.sleep(for: .milliseconds(30))
+        var cmds = await hid.recordedCommands()
+        XCTAssertTrue(cmds.isEmpty)
+        XCTAssertEqual(prefs.presenceAwayTimeout, .fiveMinutes)
+
+        store.setPresenceEnabled(true)
+        store.setPresenceEnabled(true) // already on: no second command
+        try? await Task.sleep(for: .milliseconds(30))
+        cmds = await hid.recordedCommands().filter { $0 != .queryStatus }
+        XCTAssertEqual(cmds, [
+            .setPresence(true, tuning: PresenceTuning(awayTimeout: .fiveMinutes, sensitivity: .high))
+        ])
+
+        await hid.clearSentCommands()
+        store.setPresenceEnabled(false)
+        try? await Task.sleep(for: .milliseconds(30))
+        cmds = await hid.recordedCommands().filter { $0 != .queryStatus }
+        XCTAssertEqual(cmds, [.setPresence(false)])
         await store.stop()
     }
 

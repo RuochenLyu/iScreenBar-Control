@@ -6,7 +6,8 @@ public enum ScreenBarCommand: Sendable, Equatable {
     case enterAutoDimming
     case setColorTemperature(Int)
     case setBrightness(Int)
-    case setPresence(Bool)
+    /// `tuning` is only transmitted together with "on"; "off" is always the single byte `00`.
+    case setPresence(Bool, tuning: PresenceTuning? = nil)
     case setPower(Bool)
     case setVideoMode(Bool)
     case queryStatus
@@ -177,8 +178,12 @@ public enum ScreenBarProtocol {
         case let .setBrightness(percent):
             let clamped = UInt8(percent.clamped(to: brightnessRange))
             return [clamped, clamped]
-        case let .setPresence(enabled):
-            return [enabled ? 0x01 : 0x00]
+        case let .setPresence(enabled, tuning):
+            guard enabled else { return [0x00] }
+            guard let tuning else { return [0x01] }
+            // Payload layout adapted from iScreenBar-StudioDisplay-Sync (MIT),
+            // Copyright (c) 2026 rogerbush007-a11y: [on, away minutes, sensitivity 0...2].
+            return [0x01, UInt8(tuning.awayTimeout.minutes), UInt8(tuning.sensitivity.rawValue)]
         case let .setPower(on):
             return [on ? 0x01 : 0x00]
         case let .setVideoMode(enabled):

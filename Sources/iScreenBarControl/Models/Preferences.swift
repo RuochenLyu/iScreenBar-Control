@@ -16,6 +16,8 @@ public struct SuppressionRecord: Codable, Sendable, Equatable {
 public protocol PreferencesManaging: AnyObject {
     var sleepSyncEnabled: Bool { get set }
     var cameraSyncEnabled: Bool { get set }
+    var presenceAwayTimeout: PresenceAwayTimeout { get set }
+    var presenceSensitivity: PresenceSensitivity { get set }
     var suppressionRecord: SuppressionRecord? { get set }
 }
 
@@ -25,6 +27,8 @@ public final class UserDefaultsPreferences: PreferencesManaging {
     private enum Keys {
         static let sleepSyncEnabled = "sleepSyncEnabled"
         static let cameraSyncEnabled = "cameraSyncEnabled"
+        static let presenceAwayMinutes = "presence.awayMinutes"
+        static let presenceSensitivity = "presence.sensitivity"
         static let suppressionExists = "suppression.exists"
         static let suppressionRadarWasOn = "suppression.radarWasOn"
         static let suppressionLampWasOn = "suppression.lampWasOn"
@@ -36,7 +40,9 @@ public final class UserDefaultsPreferences: PreferencesManaging {
         self.defaults = defaults
         defaults.register(defaults: [
             Keys.sleepSyncEnabled: true,
-            Keys.cameraSyncEnabled: true
+            Keys.cameraSyncEnabled: true,
+            Keys.presenceAwayMinutes: PresenceAwayTimeout.default.rawValue,
+            Keys.presenceSensitivity: PresenceSensitivity.default.rawValue
         ])
     }
 
@@ -48,6 +54,16 @@ public final class UserDefaultsPreferences: PreferencesManaging {
     public var cameraSyncEnabled: Bool {
         get { defaults.bool(forKey: Keys.cameraSyncEnabled) }
         set { defaults.set(newValue, forKey: Keys.cameraSyncEnabled) }
+    }
+
+    public var presenceAwayTimeout: PresenceAwayTimeout {
+        get { PresenceAwayTimeout(rawValue: defaults.integer(forKey: Keys.presenceAwayMinutes)) ?? .default }
+        set { defaults.set(newValue.rawValue, forKey: Keys.presenceAwayMinutes) }
+    }
+
+    public var presenceSensitivity: PresenceSensitivity {
+        get { PresenceSensitivity(rawValue: defaults.integer(forKey: Keys.presenceSensitivity)) ?? .default }
+        set { defaults.set(newValue.rawValue, forKey: Keys.presenceSensitivity) }
     }
 
     public var suppressionRecord: SuppressionRecord? {

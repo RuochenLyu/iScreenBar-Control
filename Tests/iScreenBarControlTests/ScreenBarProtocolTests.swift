@@ -67,6 +67,20 @@ final class ScreenBarProtocolTests: XCTestCase {
         // (0xF0 + 0x06 + 0x05 + 0x01) & 0xFF = 0xFC
         XCTAssertEqual(Array(presenceOn.prefix(6)), [0x01, 0xF0, 0x06, 0x05, 0xFC, 0x01])
 
+        // Tuned "on": payload [01, minutes, sensitivity], len 0x07.
+        // (0xF0 + 0x06 + 0x07 + 0x01 + 0x05 + 0x01) & 0xFF = 0x04
+        let tunedOn = ScreenBarProtocol.encode(
+            .setPresence(true, tuning: PresenceTuning(awayTimeout: .fiveMinutes, sensitivity: .medium))
+        )
+        XCTAssertEqual(Array(tunedOn.prefix(9)), [0x01, 0xF0, 0x06, 0x07, 0x04, 0x01, 0x05, 0x01, 0x00])
+
+        let defaultTunedOn = ScreenBarProtocol.encode(.setPresence(true, tuning: PresenceTuning()))
+        XCTAssertEqual(Array(defaultTunedOn.prefix(8)), [0x01, 0xF0, 0x06, 0x07, 0x03, 0x01, 0x03, 0x02])
+
+        // "Off" never carries tuning bytes.
+        let tunedOff = ScreenBarProtocol.encode(.setPresence(false, tuning: PresenceTuning()))
+        XCTAssertEqual(Array(tunedOff.prefix(7)), [0x01, 0xF0, 0x06, 0x05, 0xFB, 0x00, 0x00])
+
         let videoOff = ScreenBarProtocol.encode(.setVideoMode(false))
         // (0xF0 + 0x09 + 0x05 + 0x00) & 0xFF = 0xFE
         XCTAssertEqual(Array(videoOff.prefix(6)), [0x01, 0xF0, 0x09, 0x05, 0xFE, 0x00])

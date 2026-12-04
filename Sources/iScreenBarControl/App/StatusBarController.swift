@@ -1,6 +1,5 @@
 import AppKit
 import Observation
-import ServiceManagement
 import SwiftUI
 
 /// Hosting view that handles the first click even when the popover window is not key yet.
@@ -32,6 +31,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let popover: NSPopover
     private let sharedMenu: NSMenu
+    private let settingsWindowController: SettingsWindowController
 
     private var currentIconState: IconState?
     private var cachedIcons: [String: NSImage] = [:]
@@ -43,9 +43,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var lastAutomaticDismissal: TimeInterval = 0
 
     private let powerMenuItem = NSMenuItem()
-    private let sleepSyncMenuItem = NSMenuItem()
-    private let cameraSyncMenuItem = NSMenuItem()
-    private let loginMenuItem = NSMenuItem()
+    private let settingsMenuItem = NSMenuItem()
     private let aboutMenuItem = NSMenuItem()
     private let quitMenuItem = NSMenuItem()
 
@@ -54,6 +52,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.popover = NSPopover()
         self.sharedMenu = NSMenu()
+        self.settingsWindowController = SettingsWindowController(store: store)
         super.init()
 
         configurePopover()
@@ -99,19 +98,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
         sharedMenu.addItem(.separator())
 
-        sleepSyncMenuItem.target = self
-        sleepSyncMenuItem.action = #selector(handleMenuToggleSleepSync)
-        sharedMenu.addItem(sleepSyncMenuItem)
-
-        cameraSyncMenuItem.target = self
-        cameraSyncMenuItem.action = #selector(handleMenuToggleCameraSync)
-        sharedMenu.addItem(cameraSyncMenuItem)
-
-        loginMenuItem.target = self
-        loginMenuItem.action = #selector(handleMenuLoginItem)
-        sharedMenu.addItem(loginMenuItem)
-
-        sharedMenu.addItem(.separator())
+        settingsMenuItem.target = self
+        settingsMenuItem.action = #selector(handleMenuSettings)
+        settingsMenuItem.keyEquivalent = ","
+        settingsMenuItem.keyEquivalentModifierMask = [.command]
+        sharedMenu.addItem(settingsMenuItem)
 
         aboutMenuItem.target = self
         aboutMenuItem.action = #selector(handleMenuAbout)
@@ -388,15 +379,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             : L10n.string("menu.turn_on")
         powerMenuItem.isEnabled = store.isConnected
 
-        sleepSyncMenuItem.title = L10n.string("menu.sleep_sync")
-        sleepSyncMenuItem.state = store.sleepSyncEnabled ? .on : .off
-        sleepSyncMenuItem.isEnabled = true
-
-        cameraSyncMenuItem.title = L10n.string("menu.camera_sync")
-        cameraSyncMenuItem.state = store.cameraSyncEnabled ? .on : .off
-        cameraSyncMenuItem.isEnabled = true
-
-        configureLoginMenuItem()
+        settingsMenuItem.title = L10n.string("menu.settings")
+        settingsMenuItem.isEnabled = true
 
         aboutMenuItem.title = L10n.string("menu.about")
         aboutMenuItem.isEnabled = true
@@ -405,61 +389,18 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         quitMenuItem.isEnabled = true
     }
 
-    private func configureLoginMenuItem() {
-        let status = SMAppService.mainApp.status
-        let runningInApplications = Self.isRunningInApplicationsFolder()
-
-        if status == .requiresApproval {
-            loginMenuItem.title = L10n.string("menu.login_needs_approval")
-            loginMenuItem.state = .off
-            loginMenuItem.isEnabled = true
-            loginMenuItem.toolTip = nil
-            loginMenuItem.isHidden = false
-        } else if runningInApplications || status == .enabled {
-            // Registration is only offered when running from `/Applications`,
-            // while still allowing unregister if already enabled.
-            loginMenuItem.title = L10n.string("menu.open_at_login")
-            loginMenuItem.state = (status == .enabled) ? .on : .off
-            loginMenuItem.isEnabled = true
-            loginMenuItem.toolTip = nil
-            loginMenuItem.isHidden = false
-        } else {
-            loginMenuItem.title = L10n.string("menu.open_at_login")
-            loginMenuItem.state = .off
-            loginMenuItem.isEnabled = false
-            loginMenuItem.toolTip = L10n.string("menu.login_requires_applications_tip")
-            loginMenuItem.isHidden = false
-        }
-    }
-
     @objc private func handleMenuTogglePower() {
         store.togglePower()
     }
 
-    @objc private func handleMenuToggleSleepSync() {
-        store.sleepSyncEnabled.toggle()
+    @objc private func handleMenuSettings() {
+        showSettings()
     }
 
-    @objc private func handleMenuToggleCameraSync() {
-        store.cameraSyncEnabled.toggle()
-    }
-
-    @objc private func handleMenuLoginItem() {
-        let service = SMAppService.mainApp
-        switch service.status {
-        case .requiresApproval:
-            SMAppService.openSystemSettingsLoginItems()
-        case .enabled:
-            try? service.unregister()
-        case .notRegistered, .notFound:
-            guard Self.isRunningInApplicationsFolder() else { return }
-            try? service.register()
-            if service.status == .requiresApproval {
-                SMAppService.openSystemSettingsLoginItems()
-            }
-        @unknown default:
-            break
-        }
+    /// Opens (or brings forward) the settings window. Also reached from the hidden `⌘,` item.
+    func showSettings() {
+        closePopover()
+        settingsWindowController.show()
     }
 
     @objc private func handleMenuAbout() {
@@ -484,10 +425,5 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     @objc private func handleMenuQuit() {
         NSApp.terminate(nil)
-    }
-
-    static func isRunningInApplicationsFolder(bundleURL: URL = Bundle.main.bundleURL) -> Bool {
-        let resolvedPath = bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
-        return resolvedPath.hasPrefix("/Applications/")
     }
 }

@@ -16,7 +16,7 @@ On displays whose USB-C ports remain powered when the screen sleeps (such as App
 
 ## Highlights
 
-- **Menu bar only (`LSUIElement`):** No Dock icon, no main window, no settings window; lazy SwiftUI popover view allocation and zero polling while displays sleep.
+- **Menu bar only (`LSUIElement`):** No Dock icon, no main window — just one small settings window, opened on demand; lazy SwiftUI popover view allocation and zero polling while displays sleep.
 - **Display-sleep & radar sync:** Turns off the lamp and disarms the radar on display sleep (`screensDidSleep`), ignoring screen lock and background Power Nap wakes (`didWake`).
 - **Camera → Video Mode sync:** Uses `CoreMediaIO` property listeners on physical cameras (`1.5s` start / `4s` stop debounce) to switch Video Mode automatically during calls — **zero camera permission prompt** and no `AVFoundation` capture session.
 - **Four curated presets:** `Focus` (`100% · 4000K`), `Daily` (`70% · 2700K`), `Reading` (`85% · 3300K`), and `Night` (`20% · 2700K`).
@@ -28,7 +28,8 @@ On displays whose USB-C ports remain powered when the screen sleeps (such as App
 | Action | Behavior |
 | :--- | :--- |
 | **Left-click** status icon | Toggle the control popover |
-| **Right-click** or **`⌃`-click** status icon (or click **`⋯`**) | Open the native menu (`Turn Light On/Off`, `Turn Off When Display Sleeps`, `Video Mode When Camera Is On`, `Open at Login`, `About`, `Quit`) |
+| **Right-click** or **`⌃`-click** status icon (or click **`⋯`**) | Open the native menu (`Turn Light On/Off`, `Settings…`, `About`, `Quit`) |
+| **`Settings…`** in the menu, or **`⌘,`** | Open the settings window: presence sensing (away time `3` / `5` / `10` minutes, detection sensitivity low / medium / high), `Turn Off When Display Sleeps`, `Video Mode When Camera Is On`, `Open at Login` |
 | **`⌥`-click** status icon | Toggle lamp power immediately without opening the popover |
 | **Two-finger scroll** / **Arrow keys** on sliders | Fine-tune brightness or color temperature |
 

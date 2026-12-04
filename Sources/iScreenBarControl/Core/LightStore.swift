@@ -79,6 +79,24 @@ public final class LightStore {
         }
     }
 
+    /// Away timeout and sensitivity cannot be read back from the lamp (DESIGN.md §7), so the
+    /// persisted preference is the source of truth and travels with every "Presence on".
+    public var presenceAwayTimeout: PresenceAwayTimeout {
+        didSet {
+            guard presenceAwayTimeout != oldValue else { return }
+            preferences.presenceAwayTimeout = presenceAwayTimeout
+            reapplyPresenceTuningIfActive()
+        }
+    }
+
+    public var presenceSensitivity: PresenceSensitivity {
+        didSet {
+            guard presenceSensitivity != oldValue else { return }
+            preferences.presenceSensitivity = presenceSensitivity
+            reapplyPresenceTuningIfActive()
+        }
+    }
+
     public private(set) var isPopoverOpen: Bool = false
 
     // MARK: - Internal Reconciliation & Automation State
@@ -138,6 +156,8 @@ public final class LightStore {
         self.nowProvider = nowProvider
         self.sleepSyncEnabled = preferences.sleepSyncEnabled
         self.cameraSyncEnabled = preferences.cameraSyncEnabled
+        self.presenceAwayTimeout = preferences.presenceAwayTimeout
+        self.presenceSensitivity = preferences.presenceSensitivity
         self.isOfficialAppRunning = officialAppMonitor.isOfficialAppRunning
     }
 
@@ -251,7 +271,7 @@ public final class LightStore {
             return
         }
         guard isConnected else { return }
-        let result = await hidClient.send(.setPresence(true))
+        let result = await hidClient.send(presenceOnCommand)
         if result.acknowledged, result.commandSucceeded {
             preferences.suppressionRecord = nil
         }
@@ -442,7 +462,27 @@ public final class LightStore {
         let target = !isPresenceEnabled
         isPresenceEnabled = target
         pendingPresence = makePending(target)
-        enqueueCommands([.setPresence(target), .queryStatus])
+        enqueueCommands([target ? presenceOnCommand : .setPresence(false), .queryStatus])
+    }
+
+    public func setPresenceEnabled(_ enabled: Bool) {
+        guard isPresenceEnabled != enabled else { return }
+        togglePresence()
+    }
+
+    private var presenceOnCommand: ScreenBarCommand {
+        .setPresence(
+            true,
+            tuning: PresenceTuning(awayTimeout: presenceAwayTimeout, sensitivity: presenceSensitivity)
+        )
+    }
+
+    /// A changed timeout or sensitivity reaches the lamp at once only while Presence is on.
+    /// Otherwise (off, suppressed for display sleep, disconnected) the next "Presence on" carries it.
+    private func reapplyPresenceTuningIfActive() {
+        guard isConnected, isPresenceEnabled, preferences.suppressionRecord == nil else { return }
+        pendingPresence = makePending(true)
+        enqueueCommands([presenceOnCommand, .queryStatus])
     }
 
     public func toggleVideoMode() {
@@ -678,7 +718,7 @@ public final class LightStore {
         if record.radarWasOn {
             if !isPresenceEnabled { isPresenceEnabled = true }
             pendingPresence = makePending(true)
-            commands.append(.setPresence(true))
+            commands.append(presenceOnCommand)
         }
         if record.lampWasOn || record.radarWasOn {
             if !isPowerOn { isPowerOn = true }
@@ -727,7 +767,7 @@ public final class LightStore {
         if record.radarWasOn {
             if !isPresenceEnabled { isPresenceEnabled = true }
             pendingPresence = makePending(true)
-            enqueueCommands([.setPresence(true), .queryStatus])
+            enqueueCommands([presenceOnCommand, .queryStatus])
         }
     }
 
